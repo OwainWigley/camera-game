@@ -222,9 +222,9 @@
       "url": "https://packages.unity.com"
     },
     "tech.eyeware.beam-eye-tracker": {
-      "version": "file:C:/Users/jedib/Documents/game/Advanced Technologies/Camera/beam_eye_tracker_sdk-2.2.0/unity/beam-eye-tracker-plugin",
+      "version": "file:beam-eye-tracker-plugin",
       "depth": 0,
-      "source": "local",
+      "source": "embedded",
       "dependencies": {
         "com.unity.inputsystem": "1.3.0"
       }
