@@ -6,8 +6,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Codice.Client.Common.GameUI;
-using Codice.CM.Common;
+//using Codice.Client.Common.GameUI;
+//using Codice.CM.Common;
 using Eyeware.BeamEyeTracker.Unity;
 using JetBrains.Annotations;
 using UnityEngine;
@@ -65,14 +65,18 @@ namespace Eyeware.BeamEyeTracker.Unity
         private Vector3 startScaleHealth;
         private Vector3 startPositionSkills;
         private Vector3 startScaleSkills;
+        private Vector3 startPositionMinimap;
+        private Vector3 startScaleMinimap;
         [SerializeField] private Image healthBarImage;
         [SerializeField] private float healthChangeVisibleDuration = 2f;
         private float healthChangeVisibleUntil;
         private bool targetVisible = true;
+        [SerializeField] private Camera minimapCamera;
         public enum uiElementTypeEnum
         {
             Health,
             Skills,
+            Minimap,
             Other
         }
         public uiElementTypeEnum uiElementType = uiElementTypeEnum.Other;
@@ -83,8 +87,8 @@ namespace Eyeware.BeamEyeTracker.Unity
         private RectTransform rectTransform;
 
         // State
-        private bool isFadingOut = false;
-        private bool isFadingIn = false;
+        //private bool isFadingOut = false;
+        //private bool isFadingIn = false;
 
         // added - variables for transforming skills
         [Serializable]
@@ -97,8 +101,7 @@ namespace Eyeware.BeamEyeTracker.Unity
             [NonSerialized] public Vector3 originalWorldScale;
         }
         [SerializeField]
-        private SkillsChildMotion[] skillsChildMotions =
-            new SkillsChildMotion[4];
+        private SkillsChildMotion[] skillsChildMotions = new SkillsChildMotion[4];
 
         void Start()
         {
@@ -134,6 +137,14 @@ namespace Eyeware.BeamEyeTracker.Unity
                     motion.shownPosition = motion.child.anchoredPosition3D;
                     motion.originalWorldScale = motion.child.lossyScale;
                 }
+            }
+            else if (uiElementType == uiElementTypeEnum.Minimap)
+            {
+                startPositionMinimap = gameObject.transform.localPosition + new Vector3(-960, 540, 0);
+                startScaleMinimap = gameObject.transform.localScale;
+
+                if (minimapCamera != null && minimapCamera.orthographic)
+                    minimapCamera.orthographicSize = 5f;
             }
         }
 
@@ -297,6 +308,8 @@ namespace Eyeware.BeamEyeTracker.Unity
                     StartCoroutine(FadeTo(1f, fadeInSpeed, startPositionHealth * 2, startScaleHealth * 2, new Vector3(960, -540, 0)));
                 else if (uiElementType == uiElementTypeEnum.Skills)
                     StartCoroutine(FadeTo(1f, fadeInSpeed, startPositionSkills + new Vector3(70, 70, 0), startScaleSkills * 2.5f, new Vector3(960, 540, 0)));
+                else if (uiElementType == uiElementTypeEnum.Minimap)
+                    StartCoroutine(FadeTo(1f, fadeInSpeed, startPositionMinimap + new Vector3(-95, -95, 0), startScaleMinimap * 2, new Vector3(-960, 540, 0)));
                 else
                     StartCoroutine(FadeTo(1f, fadeInSpeed));
             }
@@ -306,6 +319,8 @@ namespace Eyeware.BeamEyeTracker.Unity
                     StartCoroutine(FadeTo(minOpacity, fadeOutSpeed, startPositionHealth, startScaleHealth, new Vector3(960, -540, 0)));
                 else if (uiElementType == uiElementTypeEnum.Skills)
                     StartCoroutine(FadeTo(minOpacity, fadeOutSpeed, startPositionSkills, startScaleSkills, new Vector3(960, 540, 0)));
+                else if (uiElementType == uiElementTypeEnum.Minimap)
+                    StartCoroutine(FadeTo(minOpacity, fadeOutSpeed, startPositionMinimap, startScaleMinimap, new Vector3(-960, 540, 0)));
                 else
                     StartCoroutine(FadeTo(minOpacity, fadeOutSpeed));
             }
@@ -432,6 +447,11 @@ namespace Eyeware.BeamEyeTracker.Unity
             Vector3 endingPosition = targetPosition - offset;
             Vector3 startingScale = transform.localScale;
 
+            bool isMinimap = uiElementType == uiElementTypeEnum.Minimap;
+            bool animateMinimapCamera = isMinimap && minimapCamera != null && minimapCamera.orthographic;
+            float startingProjectionSize = animateMinimapCamera ? minimapCamera.orthographicSize : 0f;
+            float targetProjectionSize = targetAlpha > startingAlpha ? 10f : 5f;
+
             while (elapsed < duration)
             {
                 elapsed = Mathf.Min(elapsed + Time.deltaTime, duration);
@@ -444,6 +464,9 @@ namespace Eyeware.BeamEyeTracker.Unity
                 if (uiElementType == uiElementTypeEnum.Skills)
                     UpdateSkillsChildren();
 
+                if (animateMinimapCamera)
+                    minimapCamera.orthographicSize = Mathf.Lerp(startingProjectionSize, targetProjectionSize, progress);
+
                 yield return null;
             }
 
@@ -453,6 +476,9 @@ namespace Eyeware.BeamEyeTracker.Unity
 
             if (uiElementType == uiElementTypeEnum.Skills)
                 UpdateSkillsChildren();
+
+            if (animateMinimapCamera)
+                minimapCamera.orthographicSize = targetProjectionSize;
 
             if (isSkills && isFadingIn)
                 SetSkillsChildObjectsActive(true);
@@ -487,18 +513,21 @@ namespace Eyeware.BeamEyeTracker.Unity
             }
 
             Color32 existingColor = healthBarImage.color;
-            healthBarImage.color = new Color32(
-                (byte)Mathf.RoundToInt(red),
-                (byte)Mathf.RoundToInt(green),
-                existingColor.b,
-                existingColor.a
-            );
+            healthBarImage.color = new Color32((byte)Mathf.RoundToInt(red), (byte)Mathf.RoundToInt(green), existingColor.b, existingColor.a);
         }
 
         // added - function to notify that a skill was pressed, so the skills panel stays visible for a while
         public void NotifySkillPressed()
         {
             if (uiElementType != uiElementTypeEnum.Skills)
+                return;
+
+            healthChangeVisibleUntil = Time.time + healthChangeVisibleDuration;
+        }
+
+        public void NotifyMapPressed()
+        {
+            if (uiElementType != uiElementTypeEnum.Minimap)
                 return;
 
             healthChangeVisibleUntil = Time.time + healthChangeVisibleDuration;
@@ -542,4 +571,3 @@ namespace Eyeware.BeamEyeTracker.Unity
         }
     }
 }
-
